@@ -1,4 +1,14 @@
-import { H, W, walls, vaults, MAG, type Player, type State } from "./arena"
+import {
+  H,
+  W,
+  walls,
+  vaults,
+  pads,
+  pad,
+  MAG,
+  type Player,
+  type State,
+} from "./arena"
 
 // One canvas per match. Cache the industrial floor, paint only moving units each frame.
 const team = ["#ff7737", "#47d1fe"]
@@ -230,10 +240,39 @@ export function renderer(canvas: HTMLCanvasElement) {
         circle(0, 0, 26, "#14191d", "#59626b")
         text("×", 0, -1, 29, "#89949e")
       }
+      const guard = s.defenses[id]
+      if (guard.shield === local && guard.armor) {
+        for (let k = 0; k < guard.armor; k++)
+          rect(-22 + k * 24, -41, 20, 5, "#7df0c3", 2)
+      }
       if (!hidden && !preview)
         text(pick ? "CORE" : "DECOY", 0, 46, 12, pick ? "#ffffff" : color)
       c.restore()
     })
+    if (!preview)
+      s.defenses.forEach((d, owner) => {
+        const planning = owner === me && s.phase === "plan"
+        pads.forEach((_, i) => {
+          const chosen = d.mine === i
+          if (!chosen && !planning) return
+          const { x, y } = pad(owner, i)
+          const ink = d.spent ? "#788493" : chosen ? "#ffcc72" : "#b1c1d2"
+          if (chosen && !d.spent) {
+            c.setLineDash([4, 5])
+            circle(x, y, 42, "#ffbd4217", "#ffc15e91", 1.6)
+            c.setLineDash([])
+          }
+          circle(
+            x,
+            y,
+            18,
+            chosen ? "#382b1d" : "#17202a",
+            ink,
+            chosen ? 2.6 : 1.3
+          )
+          text(planning ? String(i + 1) : d.spent ? "×" : "M", x, y, 17, ink)
+        })
+      })
     for (const b of s.shots) {
       const color = team[b.owner]
       line(b.x - b.vx * 2.1, b.y - b.vy * 2.1, b.x, b.y, color, 4)

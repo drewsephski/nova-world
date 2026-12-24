@@ -66,7 +66,33 @@ export type Shot = Point & {
   armed: boolean
 }
 export type Phase = "waiting" | "plan" | "count" | "live" | "result" | "over"
+// Positions are mirrored across midfield. Keep the trigger area clear of cover.
+export const pads = [
+  { x: 190, y: 112 },
+  { x: 286, y: 340 },
+  { x: 190, y: 568 },
+  { x: 448, y: 162 },
+  { x: 503, y: 258 },
+  { x: 448, y: 518 },
+]
+export function pad(owner: number, index: number) {
+  const { x, y } = pads[index]
+  return { x: owner ? W - x : x, y }
+}
+export type Defense = {
+  mine: number
+  spent: boolean
+  shield: number
+  armor: number
+}
+export const concealed = (): Defense => ({
+  mine: -1,
+  spent: false,
+  shield: -1,
+  armor: 0,
+})
 export type State = {
+  defenses: Defense[]
   phase: Phase
   time: number
   round: number
@@ -92,6 +118,7 @@ export function fresh(): State {
     shots: [],
     seals: [3, 3, 3, 3, 3, 3],
     choices: [-1, -1],
+    defenses: [concealed(), concealed()],
     winner: -1,
     reason: "",
     note: "",

@@ -6,11 +6,14 @@ import {
   WIN,
   MAG,
   vaults,
+  pads,
+  pad,
   dist,
   clamp,
   type State,
   type Input,
 } from "./arena"
+import { cockpit } from "./cockpit"
 import { renderer } from "./graphics"
 
 const el = (id: string) => document.getElementById(id)!
@@ -48,6 +51,109 @@ let trigger = false,
   burst = false,
   reload = false
 let pointer = { x: W / 2, y: H / 2 }
+const scope = el("cockpit") as HTMLCanvasElement
+const mineBox = el("mine") as HTMLSelectElement
+const shields = document.querySelectorAll<HTMLButtonElement>("[data-shield]")
+let mine = 1,
+  shield = -1,
+  first = localStorage.getItem("nova-view") === "first",
+  yaw = 0
+let paint3D: ReturnType<typeof cockpit> | undefined
+const active3D = () =>
+  first && connected && !paused && ["count", "live"].includes(state.phase)
+const captured = () => document.pointerLockElement === scope
+function syncCamera() {
+  const active = active3D()
+  if (!active && captured()) document.exitPointerLock()
+  el("field").classList.toggle("first", active)
+  show("cockpit", active)
+  show("visor", active)
+  el("top").setAttribute("aria-pressed", String(!first))
+  el("fps").setAttribute("aria-pressed", String(first))
+  show("capture", active && !captured() && state.phase === "live")
+  label("capture", "CLICK TO AIM   /   ← → TURN")
+  label(
+    "keys",
+    first
+      ? "WASD MOVE   /   F FIRE   /   SPACE DASH   /   V VIEW"
+      : "WASD MOVE   /   CLICK FIRE   /   SPACE DASH   /   R RELOAD"
+  )
+  if (active) {
+    const p = state.players[me]
+    el("visor").classList.toggle("hit", !!p.flash)
+    label(
+      "nav",
+      "CORE " +
+        letter(state.choices[me]) +
+        "  /  " +
+        (p.reload ? "RELOADING" : p.ammo + " OF " + MAG)
+    )
+  }
+}
+function unavailable() {
+  first = false
+  disable("fps", true)
+  show("cameraError", true)
+  localStorage.removeItem("nova-view")
+  syncCamera()
+}
+function prepare() {
+  if (paint3D || !first) return
+  try {
+    paint3D = cockpit(scope)
+  } catch (error) {
+    console.warn(error)
+    unavailable()
+  }
+}
+function changeView(next: boolean) {
+  if (next == first || (next && (el("fps") as HTMLButtonElement).disabled))
+    return
+  if (next) yaw = state.phase === "count" ? state.players[me].aim : aim()
+  else if (state.players[me]) {
+    const p = state.players[me]
+    pointer = { x: p.x + 200 * Math.cos(yaw), y: p.y + 200 * Math.sin(yaw) }
+  }
+  clean()
+  first = next
+  localStorage.setItem("nova-view", first ? "first" : "top")
+  if (first) prepare()
+  syncCamera()
+}
+el("fps").onclick = () => changeView(true)
+el("top").onclick = () => changeView(false)
+scope.addEventListener("webglcontextlost", unavailable)
+let enteringLock = false
+scope.onpointerdown = (e) => {
+  if (e.button !== 0 || !inPlay()) return
+  if (!captured() && scope.requestPointerLock) {
+    enteringLock = true
+    try {
+      scope
+        .requestPointerLock()
+        ?.catch(() => label("capture", "← → TURN   /   F FIRE"))
+    } catch {
+      label("capture", "← → TURN   /   F FIRE")
+    }
+    return
+  }
+  trigger = true
+  transmit()
+}
+document.addEventListener("pointerlockchange", () => {
+  if (captured() && (!inPlay() || !active3D())) document.exitPointerLock()
+  clean()
+  syncCamera()
+})
+document.addEventListener("mousemove", (e) => {
+  if (!active3D() || !inPlay() || !captured()) return
+  // Chromium may report the cursor warp into lock as the first mouse movement.
+  if (enteringLock) {
+    enteringLock = false
+    return
+  }
+  yaw += e.movementX * 0.0027
+})
 const buttons = document.querySelectorAll<HTMLButtonElement>("[data-slot]")
 const inPlay = () =>
   state.phase === "live" && !paused && connected && !guide.open
@@ -72,6 +178,7 @@ function home(error = "") {
   state = fresh()
   previous = null
   clean()
+  syncCamera()
   sessionStorage.removeItem("nova-seat")
   label("error", error)
   label("net", "")
@@ -144,6 +251,15 @@ function connect(kind: string) {
       const next: State = m.state
       previous = state.phase === "live" && next.phase === "live" ? state : null
       if (next.phase !== state.phase || next.round !== state.round) {
+        if (next.phase === "plan") {
+          shield = -1
+          mine = 1
+        }
+        if (
+          next.phase === "count" ||
+          (next.phase === "live" && state.phase !== "count")
+        )
+          yaw = next.players[me].aim
         pick = -1
         clean()
       }
@@ -153,7 +269,12 @@ function connect(kind: string) {
       names = m.names
       state = next
       frameTime = performance.now()
-      if (state.phase === "plan" && state.ready[me]) pick = state.choices[me]
+      if (state.phase === "plan" && state.ready[me]) {
+        pick = state.choices[me]
+        mine = state.defenses[me].mine
+        shield = state.defenses[me].shield
+      }
+      if (first && state.phase !== "waiting") prepare()
       update()
     }
   }
@@ -189,6 +310,7 @@ function update() {
     p = s.players[me],
     phase = s.phase
   if (!p) return
+  syncCamera()
   label("net", bot ? "PRACTICE" : room + " · " + (lag ? lag + " ms" : "LIVE"))
   for (const i of [0, 1]) {
     label("p" + i, (names[i] || "Waiting…") + (i === me ? " · YOU" : ""))
@@ -264,14 +386,20 @@ function update() {
       "planHelp",
       s.ready[me]
         ? "Waiting for your opponent…"
-        : s.ready[1 - me]
-          ? "Rival locked in. Choose your vault."
-          : "Your other two vaults become decoys."
+        : "Shield a vault. Click a pad to place a mine."
     )
     buttons.forEach((b, i) => {
       b.classList.toggle("active", i === pick)
       b.disabled = s.ready[me]
       b.setAttribute("aria-pressed", String(i === pick))
+    })
+    mineBox.value = String(mine + 1)
+    mineBox.disabled = s.ready[me]
+    shields.forEach((b, i) => {
+      const on = i === (shield < 0 ? pick : shield)
+      b.classList.toggle("active", on)
+      b.disabled = s.ready[me]
+      b.setAttribute("aria-pressed", String(on))
     })
     label("lock", s.ready[me] ? "Locked" : "Lock in")
     disable("lock", s.ready[me] || pick < 0)
@@ -301,9 +429,25 @@ function select(slot: number) {
   update()
 }
 buttons.forEach((b, i) => (b.onclick = () => select(i)))
-el("lock").onclick = () => send({ kind: "lock", slot: pick })
+mineBox.onchange = () => {
+  mine = Number(mineBox.value) - 1
+  mineBox.blur()
+  update()
+}
+shields.forEach(
+  (b, i) =>
+    (b.onclick = () => {
+      if (!state.ready[me]) {
+        shield = i
+        update()
+      }
+    })
+)
+el("lock").onclick = () =>
+  send({ kind: "lock", slot: pick, mine, shield: shield < 0 ? pick : shield })
 el("rules").onclick = () => {
   clean()
+  if (captured()) document.exitPointerLock()
   guide.showModal()
 }
 el("close").onclick = () => guide.close()
@@ -353,6 +497,13 @@ canvas.onpointerdown = (e) => {
       (v, i) => Math.floor(i / 3) === me && dist(v, pointer) < 45
     )
     if (slot >= 0) select(slot % 3)
+    else if (!state.ready[me] && !paused) {
+      const index = pads.findIndex((_, i) => dist(pad(me, i), pointer) < 30)
+      if (index >= 0) {
+        mine = index
+        update()
+      }
+    }
   } else if (inPlay()) {
     canvas.setPointerCapture(e.pointerId)
     trigger = true
@@ -366,6 +517,10 @@ window.addEventListener("pointercancel", clean)
 window.addEventListener("blur", clean)
 window.addEventListener("keydown", (e) => {
   if (guide.open || me < 0 || e.altKey || e.metaKey || e.ctrlKey) return
+  if (e.code === "KeyV" && !e.repeat) {
+    changeView(!first)
+    return
+  }
   if (state.phase === "plan" && ["KeyA", "KeyB", "KeyC"].includes(e.code))
     select(["KeyA", "KeyB", "KeyC"].indexOf(e.code))
   if (!inPlay()) return
@@ -376,20 +531,37 @@ window.addEventListener("keydown", (e) => {
   )
     e.preventDefault()
   if (e.repeat) return
+  turn()
   keys.add(e.code)
   if (e.code === "Space") burst = true
   if (e.code === "KeyR") reload = true
   if (e.code === "KeyF" || burst) transmit()
 })
-window.addEventListener("keyup", (e) => keys.delete(e.code))
+window.addEventListener("keyup", (e) => {
+  turn()
+  keys.delete(e.code)
+})
 function aim() {
+  if (active3D()) return yaw
   const p = state.players[me]
   return p ? Math.atan2(pointer.y - p.y, pointer.x - p.x) : 0
 }
 function held(a: string, b: string) {
   return Number(keys.has(a) || keys.has(b))
 }
+let lastTurn = 0
+function turn() {
+  const now = performance.now()
+  const dt = Math.min(120, now - lastTurn)
+  lastTurn = now
+  if (active3D() && inPlay())
+    yaw +=
+      (Number(keys.has("ArrowRight")) - Number(keys.has("ArrowLeft"))) *
+      dt *
+      0.0026
+}
 function transmit() {
+  turn()
   if (!inPlay() || !ws || ws.bufferedAmount > 4096) return
   const input: Input = {
     x: held("KeyD", "ArrowRight") - held("KeyA", "ArrowLeft"),
@@ -399,6 +571,12 @@ function transmit() {
     fire: trigger || keys.has("KeyF"),
     reload,
   }
+  if (active3D()) {
+    const side = Number(keys.has("KeyD")) - Number(keys.has("KeyA")),
+      forward = -input.y
+    input.x = Math.cos(yaw) * forward - Math.sin(yaw) * side
+    input.y = Math.sin(yaw) * forward + Math.cos(yaw) * side
+  }
   send({ kind: "input", ...input })
   burst = reload = false
 }
@@ -406,10 +584,13 @@ setInterval(transmit, 1000 / 30)
 setInterval(() => {
   if (connected) send({ kind: "ping", at: Date.now() })
 }, 3000)
-let painted = -1000
+let painted = -1000,
+  lastMap = -1000
 function render(now: number) {
   requestAnimationFrame(render)
   if (now - painted < (state.phase === "live" ? 10 : 38)) return
+
+  turn()
   painted = now
   let view = state
   if (previous && state.phase === "live") {
@@ -427,8 +608,24 @@ function render(now: number) {
       })),
     }
   }
+  if (view.phase === "plan" && me >= 0 && !state.ready[me]) {
+    const defenses = view.defenses.slice()
+    defenses[me] = {
+      mine,
+      spent: false,
+      shield: shield < 0 ? pick : shield,
+      armor: 2,
+    }
+    view = { ...view, defenses }
+  }
+  if (active3D() && paint3D) {
+    paint3D(view, me, yaw)
+    if (now - lastMap < 65) return
+    lastMap = now
+  }
   draw(view, me, pick, inPlay() ? aim() : null, me < 0)
 }
+syncCamera()
 nameBox.value = localStorage.getItem("nova-name") || ""
 const invite = location.hash.slice(1).toUpperCase()
 const stored = JSON.parse(sessionStorage.getItem("nova-seat") || "null")

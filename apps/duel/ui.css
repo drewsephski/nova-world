@@ -557,3 +557,198 @@ dialog button {
     font-size: 11px;
   }
 }
+#views,
+#shields,
+#mineLabel {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+#views {
+  gap: 0;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  overflow: hidden;
+}
+#views button {
+  height: 30px;
+  border-radius: 0;
+  border: 0;
+  background: #12171d;
+  color: var(--muted);
+  padding: 0 11px;
+  font-size: 12px;
+}
+#views button[aria-pressed="true"] {
+  background: #303945;
+  color: white;
+}
+kbd {
+  color: var(--team, var(--amber));
+  margin-left: 4px;
+  font-family: var(--mono);
+}
+#cameraError {
+  color: #ffac77;
+  font-size: 12px;
+}
+#plan {
+  gap: clamp(8px, 1.3vw, 22px);
+}
+#picks,
+#shields {
+  gap: 4px;
+}
+#plan small,
+#mineLabel {
+  font: 600 11px var(--mono);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+#plan small {
+  margin-right: 4px;
+}
+#picks button,
+#shields button,
+#mine {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 7px;
+}
+#shields button.active {
+  border-color: #7df0c3;
+  color: #7df0c3;
+  box-shadow: inset 0 0 0 1px;
+}
+#mine {
+  border: 1px solid #ffcc72;
+  background: #282723;
+  color: #ffcc72;
+  font: bold 14px var(--mono);
+  text-align: center;
+  width: 48px;
+  cursor: pointer;
+}
+#cockpit,
+#visor {
+  position: absolute;
+  inset: 0;
+}
+#visor {
+  pointer-events: none;
+  box-shadow: inset 0 0 70px #02081088;
+  color: #eef7ff;
+  font: bold 11px var(--mono);
+  text-shadow: 0 1px 3px black;
+}
+#visor.hit {
+  box-shadow: inset 0 0 90px #ff41158a;
+}
+#field.first #map {
+  position: absolute;
+  right: 1.8%;
+  bottom: 3%;
+  width: 23%;
+  height: auto;
+  border-radius: 6px;
+  border: 1px solid #bacad36b;
+  z-index: 1;
+  pointer-events: none;
+  box-shadow: 0 5px 18px #0006;
+}
+.reticle,
+.reticle:after,
+.reticle:before,
+#capture {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+.reticle {
+  width: 4px;
+  height: 4px;
+  background: white;
+  border-radius: 50%;
+  filter: drop-shadow(0 1px 2px #000);
+}
+.reticle:before,
+.reticle:after {
+  content: "";
+  width: 16px;
+  height: 2px;
+  border-left: 9px solid white;
+  border-right: 9px solid white;
+}
+.reticle:after {
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+#capture,
+#nav {
+  background: #101821bf;
+  padding: 8px 12px;
+  border-radius: 5px;
+  letter-spacing: 0.07em;
+}
+#capture {
+  top: 9%;
+}
+#nav {
+  position: absolute;
+  bottom: 3%;
+  left: 1.8%;
+  border-left: 3px solid var(--team);
+}
+#overlay,
+#count {
+  z-index: 2;
+}
+#guide {
+  max-height: 88dvh;
+}
+@media (max-width: 1100px), (max-height: 780px) {
+  #plan {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px 15px;
+    padding: 8px 0;
+  }
+  #plan > div:first-child {
+    width: 100%;
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: center;
+  }
+  #planHelp {
+    margin: 0;
+  }
+  #picks {
+    margin: 0;
+  }
+  .mode,
+  .hair {
+    display: none;
+  }
+  body.game #play {
+    max-width: min(96vw, calc((100dvh - 226px) * 1.7647));
+  }
+}
+@media (max-width: 800px) {
+  #views button {
+    padding: 0 6px;
+    font-size: 11px;
+  }
+  header .right {
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  #net {
+    display: none;
+  }
+  #planHelp {
+    font-size: 11px;
+  }
+}

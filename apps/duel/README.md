@@ -1,10 +1,11 @@
-# Nova 1.5 · Vaultbreak
+# Nova 1.6 · Vaultbreak
 
-A top-down duel for two laptops. This directory runs alongside the existing Next.js lab. Run all commands below from the Nova repository root with Bun installed. No dependency install, accounts, database, or API keys are required.
+A multiplayer tank duel for two laptops. This directory runs alongside the existing Next.js lab. Run all commands below from the Nova repository root with Bun installed. Only the host needs Bun. Run the install step once after upgrading.
 
 ## Try it locally
 
 ```sh
+bun install
 bun apps/duel/host.ts
 ```
 
@@ -24,9 +25,21 @@ If the tunnel fails, the game stays local. See [Quick Tunnel troubleshooting](ht
 
 ## First match
 
-Orange starts on the left and Blue on the right. Choose A, B or C, then lock in. The two other vaults are decoys. Only you know your choice until the round ends. Try guarding a decoy to lure your opponent into a bad shot.
+Orange starts on the left and Blue on the right. Choose A, B or C for your core. The two other vaults are decoys. Only you know your choice until the round ends. Try guarding a decoy to lure your opponent into a bad shot.
 
-- Move with WASD or arrow keys. Aim with the mouse or trackpad. Hold left click or F to fire.
+Before locking in, set two defenses on the overhead map.
+
+- **Shield** any vault to absorb two shots fired from enemy territory. The shield defaults to your core. Putting it on a decoy can make a convincing bluff.
+- **Mine** one of six numbered pads on your side. The gold circle shows the trigger area. The first enemy crossing it loses 35 HP, even during a dash.
+- Your opponent only learns about a defense when it triggers or the round ends. A shield activation does not reveal the core. Each round starts with new gear.
+
+## Switch views
+
+Use the header buttons or press **V** during combat. Each player can choose independently. Planning always uses the overhead map. The browser saves your camera preference. WebGL 2 is needed for first person. If unavailable, the overhead game remains playable.
+
+- **Overhead** uses WASD or arrow keys to move on the map and aims at the cursor.
+- **First person** uses W/S for forward and reverse, A/D for strafing. Click the arena once to capture the mouse. Turn horizontally to aim and press Esc to release. Left/right arrows also turn. The turret stays level because shots travel along the arena floor. The inset map shows the same information as overhead mode.
+- Hold left click or F to fire. On a trackpad, try turning with the arrows and firing with F.
 - Press Space while moving to dash. Use R to reload early. The six-shot magazine reloads automatically when empty.
 - Five hits disable a rover. You can also cross midfield and land three shots on the enemy core. Only shots fired from their half can damage vaults. Breaking a decoy costs you 30 HP.
 - After 75 seconds, higher HP wins. Ties award no point. First to three rounds wins. Both players confirm the next round or rematch.
@@ -37,6 +50,7 @@ Orange starts on the left and Blue on the right. Choose A, B or C, then lock in.
 - `engine.ts` owns movement, collisions, hidden cores, scoring and the practice opponent.
 - `host.ts` serves the assets, owns the rooms and sends each player a separate view of the match.
 - `client.ts` sends controls and manages the lobby, HUD and reconnection.
+- `cockpit.ts` builds the Three.js arena, tanks and cannon from shared server coordinates.
 - `graphics.ts`, `index.html` and `ui.css` draw the arena and interface.
 
 Run `bun test ./apps/duel/engine.test.ts` to check the rules. Restart the server and reload the page after editing files. The browser bundle is built in memory on startup.

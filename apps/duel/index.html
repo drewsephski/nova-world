@@ -14,6 +14,13 @@
       <strong>NOVA</strong><span class="hair"></span
       ><span class="mode">Rover duels</span>
       <div class="right">
+        <span id="cameraError" role="status" hidden>3D unavailable</span>
+        <div id="views" aria-label="Combat camera" role="group">
+          <button id="top" aria-pressed="true">Overhead</button>
+          <button id="fps" aria-pressed="false">
+            First person <kbd>V</kbd>
+          </button>
+        </div>
         <span id="net">OFFLINE</span><button id="rules">How to play</button
         ><button id="leave" hidden>Leave</button>
       </div>
@@ -77,8 +84,19 @@
         </div>
         <div id="field">
           <canvas
+            id="map"
             aria-label="Nova tactical arena with three vaults per side"
           ></canvas>
+          <canvas
+            hidden
+            id="cockpit"
+            aria-label="First-person tank view"
+          ></canvas>
+          <div id="visor" hidden>
+            <div class="reticle"></div>
+            <div id="capture"></div>
+            <div id="nav"></div>
+          </div>
           <div id="overlay" hidden>
             <div class="card">
               <div class="tag" id="eyebrow"></div>
@@ -101,14 +119,29 @@
             <div id="planHelp">Your other vaults become decoys.</div>
           </div>
           <div id="picks">
-            <button data-slot="0">A</button><button data-slot="1">B</button
-            ><button data-slot="2">C</button>
+            <small>Core</small> <button data-slot="0">A</button
+            ><button data-slot="1">B</button><button data-slot="2">C</button>
           </div>
+          <div id="shields">
+            <small>Shield</small> <button data-shield="0">A</button
+            ><button data-shield="1">B</button
+            ><button data-shield="2">C</button>
+          </div>
+          <label id="mineLabel" for="mine"
+            >Mine<select id="mine" aria-label="Mine pad">
+              <option>1</option>
+              <option>2</option>
+              <option>3</option>
+              <option>4</option>
+              <option>5</option>
+              <option>6</option>
+            </select></label
+          >
           <button id="lock" class="primary">Lock in</button>
         </div>
         <div id="bar" hidden>
           <span id="ammo"></span><span id="dash"></span><b id="mission"></b
-          ><span class="help"
+          ><span class="help" id="keys"
             >WASD &nbsp; MOVE　/　CLICK &nbsp; FIRE　/　SPACE &nbsp; DASH　/　R
             &nbsp; RELOAD</span
           >
@@ -121,12 +154,21 @@
       <p>
         <b>01　Hide a core.</b> Both players secretly pick A, B or C. The other
         two vaults are decoys. You can see your own choice. Your opponent sees
-        three identical targets.
+        three identical targets. Shield any vault to absorb two shots, and click
+        a numbered pad to plant a single-use mine. The yellow circle shows where
+        it will trigger for 35 damage. Both placements stay hidden until
+        activated.
       </p>
       <p>
         <b>02　Duel.</b> Move with WASD or arrows. Aim with the mouse, hold
         click or F to fire. Space dashes in your movement direction. R reloads
         early. An empty magazine reloads automatically.
+      </p>
+      <p>
+        <b>Camera · V</b> Plan overhead. In first person, click the arena to
+        capture the mouse, then turn left or right to aim. WASD moves relative
+        to your sights. Use the left and right arrows to turn without mouse
+        capture. Esc releases the mouse.
       </p>
       <p>
         <b>03　Break through.</b> Five hits disable a rover. Or cross the center

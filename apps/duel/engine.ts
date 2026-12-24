@@ -12,6 +12,9 @@ import {
   blocked,
   touches,
   vaults,
+  pads,
+  pad,
+  concealed,
   walls,
   type Input,
   type State,
@@ -36,17 +39,24 @@ export class Match {
     this.s.phase = "plan"
     this.inputs = [idle(), idle()]
   }
-  lock(i: number, slot: number) {
+  lock(i: number, slot: number, mine = 1, shield = slot) {
     const s = this.s
     if (
       s.phase !== "plan" ||
       s.ready[i] ||
       !Number.isInteger(slot) ||
       slot < 0 ||
-      slot > 2
+      slot > 2 ||
+      !Number.isInteger(mine) ||
+      mine < 0 ||
+      mine >= pads.length ||
+      !Number.isInteger(shield) ||
+      shield < 0 ||
+      shield > 2
     )
       return
     s.choices[i] = slot
+    s.defenses[i] = { mine, spent: false, shield, armor: 2 }
     s.ready[i] = true
     if (s.ready.every(Boolean)) {
       s.phase = "count"
@@ -63,6 +73,20 @@ export class Match {
     const s = this.s
     return {
       ...s,
+      defenses: s.defenses.map((d, k) => {
+        if (k === i || s.phase === "result" || s.phase === "over")
+          return { ...d }
+        const visible = concealed()
+        if (d.spent) {
+          visible.mine = d.mine
+          visible.spent = true
+        }
+        if (d.armor === 1) {
+          visible.shield = d.shield
+          visible.armor = 1
+        }
+        return visible
+      }),
       choices: s.choices.map((v, k) =>
         k === i || s.phase === "result" || s.phase === "over" ? v : -1
       ),
@@ -105,6 +129,19 @@ export class Match {
         rival = s.players[1 - i]
       if (!blocked({ x, y: p.y }, s, rival)) p.x = x
       if (!blocked({ x: p.x, y }, s, rival)) p.y = y
+      const trap = s.defenses[1 - i]
+      if (
+        !trap.spent &&
+        trap.mine >= 0 &&
+        dist(p, pad(1 - i, trap.mine)) <= 42
+      ) {
+        trap.spent = true
+        p.hp = Math.max(0, p.hp - 35)
+        p.flash = 15
+        s.note = (i ? "Blue" : "Orange") + " hit a mine   −35 HP"
+        s.ttl = 94
+        if (!p.hp) return
+      }
     }
     const fire = ctl.fire || this.pendingFire[i]
     this.pendingFire[i] = false
@@ -145,9 +182,18 @@ export class Match {
     }
     for (let j = foe * 3; j < foe * 3 + 3; j++) {
       if (!s.seals[j] || dist(b, vaults[j]) > 34) continue
+      const guard = s.defenses[foe]
       if (!b.armed) {
         s.note = "Cross midfield to damage vaults"
         s.ttl = 65
+      } else if (guard.shield === j % 3 && guard.armor > 0) {
+        guard.armor--
+        s.note =
+          (foe ? "Blue" : "Orange") +
+          " " +
+          "ABC"[j % 3] +
+          (guard.armor ? " shield absorbed a shot" : " shield broken")
+        s.ttl = 64
       } else if (--s.seals[j] === 0 && s.choices[foe] !== j % 3) {
         const shooter = s.players[b.owner]
         shooter.hp = Math.max(0, shooter.hp - 30)
@@ -203,7 +249,12 @@ export class Match {
   bot() {
     const s = this.s
     if (s.phase === "plan" && !s.ready[1]) {
-      this.lock(1, Math.floor(Math.random() * 3))
+      this.lock(
+        1,
+        Math.floor(Math.random() * 3),
+        Math.floor(Math.random() * pads.length),
+        Math.floor(Math.random() * 3)
+      )
       return
     }
     if (s.phase !== "live") return

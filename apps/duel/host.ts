@@ -203,7 +203,7 @@ const server = Bun.serve<Peer["data"]>({
         room.last[d.seat] = now
         room.game.input(d.seat, m)
       } else if (m.kind === "lock") {
-        room.game.lock(d.seat, m.slot)
+        room.game.lock(d.seat, m.slot, m.mine, m.shield)
         push(room)
       } else if (m.kind === "again") {
         room.game.again(d.seat)
