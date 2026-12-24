@@ -39,7 +39,7 @@ export class Match {
     this.s.phase = "plan"
     this.inputs = [idle(), idle()]
   }
-  lock(i: number, slot: number, mine = 1, shield = slot) {
+  lock(i: number, slot: number, mine = 1) {
     const s = this.s
     if (
       s.phase !== "plan" ||
@@ -49,14 +49,11 @@ export class Match {
       slot > 2 ||
       !Number.isInteger(mine) ||
       mine < 0 ||
-      mine >= pads.length ||
-      !Number.isInteger(shield) ||
-      shield < 0 ||
-      shield > 2
+      mine >= pads.length
     )
       return
     s.choices[i] = slot
-    s.defenses[i] = { mine, spent: false, shield, armor: 2 }
+    s.defenses[i] = { mine, spent: false }
     s.ready[i] = true
     if (s.ready.every(Boolean)) {
       s.phase = "count"
@@ -81,10 +78,7 @@ export class Match {
           visible.mine = d.mine
           visible.spent = true
         }
-        if (d.armor === 1) {
-          visible.shield = d.shield
-          visible.armor = 1
-        }
+
         return visible
       }),
       choices: s.choices.map((v, k) =>
@@ -114,7 +108,8 @@ export class Match {
     const s = this.s,
       p = s.players[i],
       ctl = this.inputs[i]
-    for (const k of ["cool", "dash", "flash"] as const) if (p[k] > 0) p[k]--
+    for (const k of ["cool", "dash", "flash", "confirm"] as const)
+      if (p[k] > 0) p[k]--
     if (p.reload > 0 && --p.reload === 0) p.ammo = MAG
     if (ctl.reload && !p.reload && p.ammo < MAG) p.reload = 72
     p.aim = ctl.aim
@@ -178,22 +173,16 @@ export class Match {
     if (dist(b, target) < R + 4) {
       target.hp = Math.max(0, target.hp - 20)
       target.flash = 9
+      s.players[b.owner].confirm = 11
       return false
     }
     for (let j = foe * 3; j < foe * 3 + 3; j++) {
       if (!s.seals[j] || dist(b, vaults[j]) > 34) continue
-      const guard = s.defenses[foe]
+
+      if (b.armed) s.players[b.owner].confirm = 11
       if (!b.armed) {
         s.note = "Cross midfield to damage vaults"
         s.ttl = 65
-      } else if (guard.shield === j % 3 && guard.armor > 0) {
-        guard.armor--
-        s.note =
-          (foe ? "Blue" : "Orange") +
-          " " +
-          "ABC"[j % 3] +
-          (guard.armor ? " shield absorbed a shot" : " shield broken")
-        s.ttl = 64
       } else if (--s.seals[j] === 0 && s.choices[foe] !== j % 3) {
         const shooter = s.players[b.owner]
         shooter.hp = Math.max(0, shooter.hp - 30)
@@ -252,8 +241,7 @@ export class Match {
       this.lock(
         1,
         Math.floor(Math.random() * 3),
-        Math.floor(Math.random() * pads.length),
-        Math.floor(Math.random() * 3)
+        Math.floor(Math.random() * pads.length)
       )
       return
     }

@@ -1,4 +1,4 @@
-// One process owns the rooms. Only three public assets and /socket are exposed.
+// One process owns the rooms. Only listed public assets and /socket are exposed.
 import type { ServerWebSocket } from "bun"
 import { Match } from "./engine"
 import { TICK, idle } from "./arena"
@@ -145,6 +145,14 @@ const server = Bun.serve<Peer["data"]>({
         return
       return new Response(null, { status: 400 })
     }
+    if (url.pathname === "/hangar.webp" || url.pathname === "/anton.woff2") {
+      return new Response(Bun.file(source + "/assets" + url.pathname), {
+        headers: {
+          "Cache-Control": "public, max-age=86400",
+          "X-Content-Type-Options": "nosniff",
+        },
+      })
+    }
     const file = assets.get(url.pathname)
     if (!file) return new Response(null, { status: 404 })
     return new Response(file[0], {
@@ -203,7 +211,7 @@ const server = Bun.serve<Peer["data"]>({
         room.last[d.seat] = now
         room.game.input(d.seat, m)
       } else if (m.kind === "lock") {
-        room.game.lock(d.seat, m.slot, m.mine, m.shield)
+        room.game.lock(d.seat, m.slot, m.mine)
         push(room)
       } else if (m.kind === "again") {
         room.game.again(d.seat)

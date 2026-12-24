@@ -240,11 +240,7 @@ export function renderer(canvas: HTMLCanvasElement) {
         circle(0, 0, 26, "#14191d", "#59626b")
         text("×", 0, -1, 29, "#89949e")
       }
-      const guard = s.defenses[id]
-      if (guard.shield === local && guard.armor) {
-        for (let k = 0; k < guard.armor; k++)
-          rect(-22 + k * 24, -41, 20, 5, "#7df0c3", 2)
-      }
+
       if (!hidden && !preview)
         text(pick ? "CORE" : "DECOY", 0, 46, 12, pick ? "#ffffff" : color)
       c.restore()

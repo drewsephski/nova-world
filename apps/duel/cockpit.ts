@@ -266,7 +266,7 @@ function vault(i: number, scene: T.Scene) {
   box(0, 56, 0, 49, 4, 49, steel)
   box(0, 58, 0, 42, 2, 42, color)
   box(0, 3, 0, 48, 6, 48, slate)
-  const bars: T.Group[] = Array.from({ length: 5 }, () => new T.Group())
+  const bars: T.Group[] = Array.from({ length: 3 }, () => new T.Group())
   root.add(...bars)
   for (let j = 0; j < 4; j++) {
     const angle = (j * pi) / 2,
@@ -278,12 +278,12 @@ function vault(i: number, scene: T.Scene) {
       box(24 * s, 30 + 21 * k, 24 * c, 43, 2, 1, color, angle)
     }
     bars.forEach((group, k) => {
-      const u = k < 3 ? (k - 1) * 11 : (k - 3.5) * 16
+      const u = (k - 1) * 11
       const m = new T.Mesh(
-        new T.BoxGeometry(k < 3 ? 9 : 14, 2, 1),
-        new T.MeshBasicMaterial({ color: k < 3 ? color : "#7df0c3" })
+        new T.BoxGeometry(9, 2, 1),
+        new T.MeshBasicMaterial({ color })
       )
-      m.position.set(24 * s + u * c, k < 3 ? 6 : 54, 24 * c - u * s)
+      m.position.set(24 * s + u * c, 6, 24 * c - u * s)
       m.rotation.y = angle
       group.add(m)
     })
@@ -291,12 +291,7 @@ function vault(i: number, scene: T.Scene) {
   bake()
   return (s: State) => {
     root.visible = !!s.seals[i]
-    const def = s.defenses[Math.floor(i / 3)]
-    bars.forEach(
-      (group, k) =>
-        (group.visible =
-          k < 3 ? k < s.seals[i] : def.shield === i % 3 && k - 3 < def.armor)
-    )
+    bars.forEach((group, k) => (group.visible = k < s.seals[i]))
   }
 }
 function tank(scene: T.Scene, tint: string) {
@@ -414,8 +409,13 @@ export function cockpit(canvas: HTMLCanvasElement) {
     slow = 0,
     fast = 0,
     last = 0
+  let aspect = W / H
   function resize() {
-    renderer.setSize(Math.round(W * scale), Math.round(H * scale), false)
+    renderer.setSize(
+      Math.round(H * aspect * scale),
+      Math.round(H * scale),
+      false
+    )
   }
   resize()
   // Leave menus and the reticle at native resolution on slower GPUs.
@@ -461,6 +461,15 @@ export function cockpit(canvas: HTMLCanvasElement) {
   const bullets: T.Mesh<T.SphereGeometry, T.MeshBasicMaterial>[] = []
   return (s: State, me: number, yaw: number) => {
     const p = s.players[me]
+    const ratio = canvas.clientWidth / Math.max(canvas.clientHeight, 1)
+    if (ratio > 0 && Math.abs(aspect - ratio) > 0.001) {
+      aspect = ratio
+      for (const lens of [camera, near]) {
+        lens.aspect = aspect
+        lens.updateProjectionMatrix()
+      }
+      resize()
+    }
     adapt()
     camera.position.set(p.x, 27, p.y)
     camera.rotation.y = -pi / 2 - yaw

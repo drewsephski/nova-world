@@ -53,19 +53,25 @@ let trigger = false,
 let pointer = { x: W / 2, y: H / 2 }
 const scope = el("cockpit") as HTMLCanvasElement
 const mineBox = el("mine") as HTMLSelectElement
-const shields = document.querySelectorAll<HTMLButtonElement>("[data-shield]")
 let mine = 1,
-  shield = -1,
-  first = localStorage.getItem("nova-view") === "first",
+  first = localStorage.getItem("nova-view") !== "top",
   yaw = 0
 let paint3D: ReturnType<typeof cockpit> | undefined
 const active3D = () =>
   first && connected && !paused && ["count", "live"].includes(state.phase)
+const prefs = el("settings") as HTMLDialogElement
+const leaveDialog = el("confirmLeave") as HTMLDialogElement
+const sensitivity = el("sensitivity") as HTMLInputElement
+const minimap = el("mini") as HTMLInputElement
+const shells = document.querySelectorAll("#shells i")
+const menus = [guide, prefs, leaveDialog]
+const modal = () => menus.some((d) => d.open)
 const captured = () => document.pointerLockElement === scope
 function syncCamera() {
   const active = active3D()
   if (!active && captured()) document.exitPointerLock()
   el("field").classList.toggle("first", active)
+  document.body.classList.toggle("immersive", active)
   show("cockpit", active)
   show("visor", active)
   el("top").setAttribute("aria-pressed", String(!first))
@@ -81,12 +87,13 @@ function syncCamera() {
   if (active) {
     const p = state.players[me]
     el("visor").classList.toggle("hit", !!p.flash)
+    el("visor").classList.toggle("confirm", !!p.confirm)
     label(
       "nav",
       "CORE " +
         letter(state.choices[me]) +
         "  /  " +
-        (p.reload ? "RELOADING" : p.ammo + " OF " + MAG)
+        (state.defenses[me].spent ? "MINE SPENT" : "MINE ARMED")
     )
   }
 }
@@ -107,7 +114,8 @@ function prepare() {
   }
 }
 function changeView(next: boolean) {
-  if (next == first || (next && (el("fps") as HTMLButtonElement).disabled))
+  if (next && first && !paint3D) prepare()
+  if (next === first || (next && (el("fps") as HTMLButtonElement).disabled))
     return
   if (next) yaw = state.phase === "count" ? state.players[me].aim : aim()
   else if (state.players[me]) {
@@ -152,11 +160,11 @@ document.addEventListener("mousemove", (e) => {
     enteringLock = false
     return
   }
-  yaw += e.movementX * 0.0027
+  yaw += (e.movementX * 0.0027 * sensitivity.valueAsNumber) / 100
 })
 const buttons = document.querySelectorAll<HTMLButtonElement>("[data-slot]")
 const inPlay = () =>
-  state.phase === "live" && !paused && connected && !guide.open
+  state.phase === "live" && !paused && connected && !modal() && !document.hidden
 const color = (id: number) => (id ? "Blue" : "Orange")
 const letter = (v: number) => "ABC"[v] || "?"
 function send(data: unknown) {
@@ -181,12 +189,16 @@ function home(error = "") {
   syncCamera()
   sessionStorage.removeItem("nova-seat")
   label("error", error)
+  const retryJoin = !el("join").hidden && !!error
   label("net", "")
   show("net", false)
   document.body.classList.remove("game")
   show("home", true)
-  show("previewbar", true)
-  show("previewfoot", true)
+  for (const d of menus) d.close()
+  showJoin(retryJoin)
+  label("section", "Multiplayer")
+  disable("joinNow", false)
+  disable("openJoin", false)
   for (const id of [
     "hud",
     "plan",
@@ -212,6 +224,8 @@ function connect(kind: string) {
   const openTimeout = setTimeout(() => {
     if (socket.readyState === 0) socket.close()
   }, 9000)
+  disable("joinNow", true)
+  disable("openJoin", true)
   disable("create", true)
   disable("practice", true)
   label("error", "Connecting…")
@@ -242,7 +256,11 @@ function connect(kind: string) {
       history.replaceState(null, "", location.pathname)
       document.body.classList.add("game")
       document.body.style.setProperty("--team", me ? "#55d2ff" : "#ff793c")
-      for (const id of ["home", "previewbar", "previewfoot"]) show(id, false)
+      show("home", false)
+      showJoin(false)
+      label("section", "Vaultbreak")
+      nameBox.blur()
+      codeBox.blur()
       for (const id of ["net", "hud", "leave"]) show(id, true)
       send({ kind: "ping", at: Date.now() })
     }
@@ -252,7 +270,6 @@ function connect(kind: string) {
       previous = state.phase === "live" && next.phase === "live" ? state : null
       if (next.phase !== state.phase || next.round !== state.round) {
         if (next.phase === "plan") {
-          shield = -1
           mine = 1
         }
         if (
@@ -272,7 +289,6 @@ function connect(kind: string) {
       if (state.phase === "plan" && state.ready[me]) {
         pick = state.choices[me]
         mine = state.defenses[me].mine
-        shield = state.defenses[me].shield
       }
       if (first && state.phase !== "waiting") prepare()
       update()
@@ -311,6 +327,11 @@ function update() {
     phase = s.phase
   if (!p) return
   syncCamera()
+
+  el("timer").classList.toggle(
+    "urgent",
+    phase === "live" && s.time <= 10 * TICK
+  )
   label("net", bot ? "PRACTICE" : room + " · " + (lag ? lag + " ms" : "LIVE"))
   for (const i of [0, 1]) {
     label("p" + i, (names[i] || "Waiting…") + (i === me ? " · YOU" : ""))
@@ -386,7 +407,7 @@ function update() {
       "planHelp",
       s.ready[me]
         ? "Waiting for your opponent…"
-        : "Shield a vault. Click a pad to place a mine."
+        : "Choose a vault and a numbered mine pad."
     )
     buttons.forEach((b, i) => {
       b.classList.toggle("active", i === pick)
@@ -395,17 +416,14 @@ function update() {
     })
     mineBox.value = String(mine + 1)
     mineBox.disabled = s.ready[me]
-    shields.forEach((b, i) => {
-      const on = i === (shield < 0 ? pick : shield)
-      b.classList.toggle("active", on)
-      b.disabled = s.ready[me]
-      b.setAttribute("aria-pressed", String(on))
-    })
+
     label("lock", s.ready[me] ? "Locked" : "Lock in")
     disable("lock", s.ready[me] || pick < 0)
   }
   if (phase === "count") label("count", String(seconds))
   if (playing) {
+    shells.forEach((shell, i) => shell.classList.toggle("full", i < p.ammo))
+    el("charge").style.width = 100 - (p.dash / 180) * 100 + "%"
     label(
       "ammo",
       p.hp + " HP   /   " + (p.reload ? "RELOAD" : p.ammo + " / " + MAG)
@@ -434,22 +452,81 @@ mineBox.onchange = () => {
   mineBox.blur()
   update()
 }
-shields.forEach(
-  (b, i) =>
-    (b.onclick = () => {
-      if (!state.ready[me]) {
-        shield = i
-        update()
-      }
-    })
-)
-el("lock").onclick = () =>
-  send({ kind: "lock", slot: pick, mine, shield: shield < 0 ? pick : shield })
-el("rules").onclick = () => {
+el("lock").onclick = () => send({ kind: "lock", slot: pick, mine })
+function openDialog(d: HTMLDialogElement) {
   clean()
+  transmit()
   if (captured()) document.exitPointerLock()
-  guide.showModal()
+  d.showModal()
 }
+function showJoin(open: boolean) {
+  if (!open && location.hash)
+    history.replaceState(null, "", location.pathname + location.search)
+  show("modes", !open)
+  show("join", open)
+  if (open) {
+    codeBox.focus()
+    codeBox.select()
+  }
+}
+const modes = Array.from(
+  document.querySelectorAll<HTMLButtonElement>("#modes button")
+)
+let selected = 0
+function highlight(n: number) {
+  selected = n
+  modes.forEach((button, i) => button.classList.toggle("chosen", n === i))
+}
+modes.forEach((button, i) => {
+  button.onpointerenter = () => highlight(i)
+  button.onfocus = () => highlight(i)
+})
+el("openJoin").onclick = () => {
+  label("error", "")
+  showJoin(true)
+}
+el("back").onclick = () => {
+  label("error", "")
+  showJoin(false)
+  el("openJoin").focus()
+}
+el("rules").onclick = () => openDialog(guide)
+el("tune").onclick = () => openDialog(prefs)
+el("done").onclick = () => prefs.close()
+sensitivity.value = localStorage.getItem("nova-sensitivity") || "100"
+minimap.checked = localStorage.getItem("nova-mini") !== "off"
+function applyPrefs() {
+  label("sensitivityValue", sensitivity.value + "%")
+  canvas.classList.toggle("off", !minimap.checked)
+}
+applyPrefs()
+sensitivity.oninput = () => {
+  localStorage.setItem("nova-sensitivity", sensitivity.value)
+  applyPrefs()
+}
+minimap.onchange = () => {
+  localStorage.setItem("nova-mini", minimap.checked ? "on" : "off")
+  applyPrefs()
+}
+show("expand", !!document.fullscreenEnabled)
+el("expand").onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen()
+    else await document.documentElement.requestFullscreen()
+  } catch {
+    el("expand").title = "Fullscreen unavailable"
+  }
+}
+document.addEventListener("visibilitychange", clean)
+codeBox.addEventListener("paste", (e) => {
+  const text = e.clipboardData?.getData("text")?.trim().toUpperCase()
+  if (!text) return
+  const m = text.match(/(?:^|#)([A-Z0-9]{6})$/)
+  if (m) {
+    e.preventDefault()
+    codeBox.value = m[1]
+  }
+})
 el("close").onclick = () => guide.close()
 el("create").onclick = () => connect("host")
 el("practice").onclick = () => connect("bot")
@@ -460,6 +537,15 @@ el("join").onsubmit = (e) => {
   connect("join")
 }
 el("leave").onclick = () => {
+  if (bot || state.phase === "waiting") {
+    leave()
+    return
+  }
+  openDialog(leaveDialog)
+}
+el("stay").onclick = () => leaveDialog.close()
+el("quit").onclick = leave
+function leave() {
   send({ kind: "leave" })
   home()
 }
@@ -516,7 +602,47 @@ window.addEventListener("pointerup", () => {
 window.addEventListener("pointercancel", clean)
 window.addEventListener("blur", clean)
 window.addEventListener("keydown", (e) => {
-  if (guide.open || me < 0 || e.altKey || e.metaKey || e.ctrlKey) return
+  if (modal() || e.altKey || e.metaKey || e.ctrlKey) return
+  if (me < 0) {
+    if (e.key === "Escape") {
+      showJoin(false)
+      nameBox.blur()
+      return
+    }
+    if (e.target === nameBox && e.key === "Enter") {
+      nameBox.blur()
+      return
+    }
+    if (e.target instanceof HTMLInputElement || !el("join").hidden) return
+    if (["ArrowDown", "ArrowUp"].includes(e.key)) {
+      e.preventDefault()
+      highlight(
+        (selected + (e.key === "ArrowDown" ? 1 : -1) + modes.length) %
+          modes.length
+      )
+      modes[selected].focus()
+    }
+    if (e.key === "Enter" && !(e.target instanceof HTMLButtonElement))
+      modes[selected].click()
+    return
+  }
+  if (e.target === mineBox) return
+  if (state.phase === "plan" && !state.ready[me]) {
+    if (/^[1-6]$/.test(e.key)) {
+      mine = Number(e.key) - 1
+      update()
+    }
+    if (
+      e.key === "Enter" &&
+      pick >= 0 &&
+      !e.repeat &&
+      !(e.target instanceof HTMLButtonElement)
+    ) {
+      e.preventDefault()
+      el("lock").click()
+      return
+    }
+  }
   if (e.code === "KeyV" && !e.repeat) {
     changeView(!first)
     return
@@ -588,6 +714,7 @@ let painted = -1000,
   lastMap = -1000
 function render(now: number) {
   requestAnimationFrame(render)
+  if (me < 0) return
   if (now - painted < (state.phase === "live" ? 10 : 38)) return
 
   turn()
@@ -613,14 +740,12 @@ function render(now: number) {
     defenses[me] = {
       mine,
       spent: false,
-      shield: shield < 0 ? pick : shield,
-      armor: 2,
     }
     view = { ...view, defenses }
   }
   if (active3D() && paint3D) {
     paint3D(view, me, yaw)
-    if (now - lastMap < 65) return
+    if (!minimap.checked || now - lastMap < 65) return
     lastMap = now
   }
   draw(view, me, pick, inPlay() ? aim() : null, me < 0)
@@ -632,7 +757,7 @@ const stored = JSON.parse(sessionStorage.getItem("nova-seat") || "null")
 show("net", false)
 if (invite) {
   codeBox.value = invite.slice(0, 6)
-  nameBox.focus()
+  showJoin(true)
 } else if (stored?.room && stored?.token) {
   room = stored.room
   token = stored.token

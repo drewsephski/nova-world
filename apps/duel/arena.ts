@@ -55,6 +55,7 @@ export function spawn(id: number) {
     reload: 0,
     dash: 0,
     flash: 0,
+    confirm: 0,
   }
 }
 export type Player = ReturnType<typeof spawn>
@@ -82,14 +83,10 @@ export function pad(owner: number, index: number) {
 export type Defense = {
   mine: number
   spent: boolean
-  shield: number
-  armor: number
 }
 export const concealed = (): Defense => ({
   mine: -1,
   spent: false,
-  shield: -1,
-  armor: 0,
 })
 export type State = {
   defenses: Defense[]
