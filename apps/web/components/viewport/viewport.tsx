@@ -1,6 +1,7 @@
 "use client"
 
 import { Canvas } from "@react-three/fiber"
+import { Rover } from "@/components/robots/rover"
 
 export function Viewport() {
   return (
@@ -14,14 +15,17 @@ export function Viewport() {
     >
       <color attach="background" args={["#18181b"]} />
 
+      <axesHelper args={[5]} />
+      <gridHelper args={[20, 20]} />
+
       <ambientLight intensity={0.5} />
 
-      <directionalLight position={[5, 10, 5]} intensity={2} />
+      <directionalLight
+        position={[5, 10, 5]}
+        intensity={2}
+      />
 
-      <mesh>
-        <boxGeometry args={[1, 1, 1]} />
-        <meshStandardMaterial color="#f97316" />
-      </mesh>
+      <Rover />
     </Canvas>
   )
 }
